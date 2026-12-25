@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0d10">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="A fast quiz that taps back. Feel every answer.">
+<title>Haptic Quiz</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%230c0d10%22/><rect x=%2211%22 y=%226%22 width=%2210%22 height=%2220%22 rx=%223%22 fill=%22none%22 stroke=%22%23f2f3f5%22 stroke-width=%222%22/></svg>">
+<style>
+  :root {
+    --bg: #0c0d10;
+    --card: #15171c;
+    --card-2: #1b1e24;
+    --line: #262a32;
+    --text: #f2f3f5;
+    --muted: #8b919c;
+    --good: #34c98a;
+    --good-bg: rgba(52, 201, 138, 0.14);
+    --bad: #ef5d67;
+    --bad-bg: rgba(239, 93, 103, 0.14);
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+  }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+  .app {
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding: calc(var(--safe-t) + 14px) 18px calc(var(--safe-b) + 22px);
+    display: flex;
+    flex-direction: column;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; height: 40px; }
+  .brand { font-weight: 650; letter-spacing: -0.01em; font-size: 17px; }
+  .toggles { display: flex; gap: 8px; }
+  .toggle {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 32px; padding: 0 11px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line);
+    color: var(--muted); font-size: 13px; font-weight: 550;
+    transition: transform 160ms cubic-bezier(.2,.9,.3,1.4), color 160ms, border-color 160ms;
+  }
+  .toggle[aria-pressed="true"] { color: var(--text); border-color: #3a3f4a; }
+  .toggle svg { width: 15px; height: 15px; }
+  .toggle .off-slash { display: none; }
+  .toggle[aria-pressed="false"] .off-slash { display: block; }
+  main { flex: 1; display: flex; flex-direction: column; }
+  .screen { display: none; flex: 1; flex-direction: column; animation: rise 320ms cubic-bezier(.2,.8,.2,1) both; }
+  .screen.active { display: flex; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* Start */
+  .hero { padding: 34px 2px 22px; }
+  .hero h1 { margin: 0; font-size: 40px; line-height: 1.02; letter-spacing: -0.035em; font-weight: 720; }
+  .hero p { margin: 12px 0 0; color: var(--muted); font-size: 16px; line-height: 1.45; }
+  .label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 2px 10px; }
+  .testbar {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  }
+  .testbar button {
+    height: 46px; border-radius: 11px; background: var(--card-2);
+    font-size: 14px; font-weight: 600;
+    transition: transform 140ms cubic-bezier(.2,.9,.3,1.5), background 140ms;
+  }
+  .cats { display: flex; flex-direction: column; gap: 10px; }
+  .cat {
+    display: flex; align-items: center; justify-content: space-between;
+    text-align: left; padding: 18px 18px; border-radius: 16px;
+    background: var(--card); border: 1px solid var(--line);
+    transition: transform 150ms cubic-bezier(.2,.9,.3,1.5), border-color 150ms;
+  }
+  .cat .name { font-size: 18px; font-weight: 640; letter-spacing: -0.01em; }
+  .cat .desc { display: block; margin-top: 3px; font-size: 13.5px; color: var(--muted); font-weight: 450; }
+  .cat .go { width: 30px; height: 30px; border-radius: 50%; background: var(--card-2); display: grid; place-items: center; flex: none; }
+  .cat .go svg { width: 14px; height: 14px; color: var(--muted); }
+  .hint { margin: auto 0 0; padding-top: 22px; text-align: center; color: #5f6570; font-size: 12.5px; line-height: 1.4; }
+
+  /* Quiz */
+  .qtop { display: flex; align-items: center; gap: 12px; padding: 18px 0 14px; }
+  .back { width: 34px; height: 34px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
+  .back svg { width: 15px; height: 15px; }
+  .progress { flex: 1; height: 6px; border-radius: 99px; background: var(--card-2); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--text); border-radius: 99px; transition: width 380ms cubic-bezier(.2,.8,.2,1); }
+  .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+  .meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .meta .catname { font-size: 13px; color: var(--muted); font-weight: 550; }
+  .streak { font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; transition: color 200ms, transform 200ms; }
+  .streak.hot { color: #f2b84b; }
+  .streak.pop { transform: scale(1.18); }
+  .qcard { padding: 4px 2px 22px; }
+  .qcard h2 { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -0.025em; font-weight: 680; }
+  .flag { display: block; width: 132px; height: auto; border-radius: 8px; margin: 0 0 18px; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
+  .answers { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+  .ans {
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 62px; padding: 14px 18px; text-align: left;
+    border-radius: 16px; background: var(--card); border: 1px solid var(--line);
+    font-size: 17px; font-weight: 560;
+    transition: transform 150ms cubic-bezier(.2,.9,.3,1.5), background 180ms, border-color 180ms, opacity 200ms;
+  }
+  .ans .mark { width: 22px; height: 22px; flex: none; opacity: 0; transition: opacity 160ms; }
+  .ans.correct { background: var(--good-bg); border-color: var(--good); animation: pulse 420ms ease-out; }
+  .ans.correct .mark, .ans.wrong .mark { opacity: 1; }
+  .ans.wrong { background: var(--bad-bg); border-color: var(--bad); }
+  .ans.dim { opacity: 0.45; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52,201,138,.45); } 100% { box-shadow: 0 0 0 14px rgba(52,201,138,0); } }
+  .shake { animation: shake 380ms cubic-bezier(.36,.07,.19,.97); }
+  @keyframes shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
+  .next {
+    margin-top: 12px; height: 54px; border-radius: 16px; background: var(--text); color: #0c0d10;
+    font-size: 16px; font-weight: 650; opacity: 0; transform: translateY(6px); pointer-events: none;
+    transition: opacity 200ms, transform 220ms cubic-bezier(.2,.9,.3,1.4);
+  }
+  .next.show { opacity: 1; transform: none; pointer-events: auto; }
+
+  /* Result */
+  .result { align-items: center; text-align: center; padding-top: 48px; }
+  .score { font-size: 84px; font-weight: 740; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .score small { font-size: 34px; color: var(--muted); font-weight: 600; letter-spacing: -0.02em; }
+  .verdict { margin: 14px 0 0; font-size: 20px; font-weight: 620; letter-spacing: -0.01em; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 30px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .stat b { display: block; font-size: 24px; font-weight: 680; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .actions { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 28px; }
+  .primary, .secondary { height: 56px; border-radius: 16px; font-size: 16px; font-weight: 650; transition: transform 150ms cubic-bezier(.2,.9,.3,1.5); }
+  .primary { background: var(--text); color: #0c0d10; }
+  .secondary { background: var(--card); border: 1px solid var(--line); }
+
+  .press { transform: scale(0.96) !important; }
+  #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  .haptic-proxy { position: fixed; opacity: 0; pointer-events: none; width: 1px; height: 1px; overflow: hidden; top: 0; left: 0; }
+  @media (prefers-reduced-motion: reduce) { .screen, .shake, .ans.correct { animation: none; } }
+</style>
+</head>
+<body>
+<label for="haptic-switch" id="haptic-label" class="haptic-proxy" aria-hidden="true"><input id="haptic-switch" type="checkbox" switch tabindex="-1"></label>
+<canvas id="confetti"></canvas>
+<div class="app">
+  <header>
+    <div class="brand">Haptic Quiz</div>
+    <div class="toggles">
+      <button class="toggle" id="tHaptics" aria-pressed="true" aria-label="Haptics">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M4 8v8M20 8v8"/><path class="off-slash" d="M3 3l18 18"/></svg>
+        Haptics
+      </button>
+      <button class="toggle" id="tSound" aria-pressed="true" aria-label="Sound">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="off-slash" d="M3 3l18 18"/></svg>
+        Sound
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="screen active" id="sStart">
+      <div class="hero">
+        <h1>Feel every<br>answer.</h1>
+        <p>Eight quick questions. Pick a category and play.</p>
+      </div>
+      <div class="label">Test the haptics</div>
+      <div class="testbar">
+        <button data-test="tap">Tap</button>
+        <button data-test="double">Double</button>
+        <button data-test="buzz">Buzz</button>
+        <button data-test="win">Win</button>
+      </div>
+      <div class="label">Categories</div>
+      <div class="cats" id="cats"></div>
+      <p class="hint">On iPhone, keep the silent switch off for sound. Haptics work either way.</p>
+    </section>
+
+    <section class="screen" id="sQuiz">
+      <div class="qtop">
+        <button class="back" id="quit" aria-label="Back to categories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <div class="progress"><i id="bar"></i></div>
+        <div class="count" id="count">1 / 8</div>
+      </div>
+      <div class="meta">
+        <span class="catname" id="catname"></span>
+        <span class="streak" id="streak">Streak 0</span>
+      </div>
+      <div class="qcard" id="qcard">
+        <div id="flagWrap"></div>
+        <h2 id="qtext"></h2>
+      </div>
+      <div class="answers" id="answers"></div>
+      <button class="next" id="next">Next</button>
+    </section>
+
+    <section class="screen" id="sResult">
+      <div class="result" style="display:flex;flex-direction:column;flex:1;align-items:center">
+        <div class="score"><span id="score">0</span><small> / 8</small></div>
+        <p class="verdict" id="verdict"></p>
+        <div class="stats">
+          <div class="stat"><b id="bestStreak">0</b><span>Best streak</span></div>
+          <div class="stat"><b id="resCat"></b><span>Category</span></div>
+        </div>
+        <div class="actions">
+          <button class="primary" id="replay">Play again</button>
+          <button class="secondary" id="share">Share score</button>
+          <button class="secondary" id="home">Categories</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- Settings ---------------- */
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} }
+  };
+  var hapticsOn = store.get("hq_haptics", true);
+  var soundOn = store.get("hq_sound", true);
+
+  /* ---------------- Haptics ----------------
+     iOS 17.4+ Safari plays a Taptic Engine tick when a native
+     <input type="checkbox" switch> is toggled. Clicking its label from
+     inside a user gesture toggles it and fires that tick.
+     Android Chrome uses navigator.vibrate with patterns. */
+  var hapticLabel = document.getElementById("haptic-label");
+  var canVibrate = typeof navigator.vibrate === "function";
+
+  function iosTick() {
+    try { hapticLabel.click(); } catch (e) {}
+  }
+  function haptic(kind) {
+    if (!hapticsOn) return;
+    var pattern, ticks;
+    switch (kind) {
+      case "tap":     pattern = [15];                 ticks = [0]; break;
+      case "double":  pattern = [14, 60, 14];         ticks = [0, 70]; break;
+      case "buzz":    pattern = [55, 35, 55];         ticks = [0, 90, 180]; break;
+      case "correct": pattern = [18, 45, 30];         ticks = [0, 70]; break;
+      case "wrong":   pattern = [55, 35, 55];         ticks = [0, 90, 180]; break;
+      case "win":     pattern = [20, 35, 20, 35, 65]; ticks = [0, 70, 140, 230]; break;
+      default:        pattern = [15];                 ticks = [0];
+    }
+    iosTick();
+    for (var i = 1; i < ticks.length; i++) setTimeout(iosTick, ticks[i]);
+    if (canVibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
+  }
+
+  /* ---------------- Sound ---------------- */
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ctx = null;
+  function audio() {
+    if (!AC) return null;
+    if (!ctx) { try { ctx = new AC(); } catch (e) { return null; } }
+    if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
+    return ctx;
+  }
+  function tone(freq, dur, type, gain, delay, slideTo) {
+    var c = audio(); if (!c) return;
+    var t = c.currentTime + (delay || 0);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain || 0.12, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function clickNoise() {
+    var c = audio(); if (!c) return;
+    var len = Math.floor(c.sampleRate * 0.025);
+    var buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    var src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = buf; f.type = "bandpass"; f.frequency.value = 2600; f.Q.value = 1.2;
+    g.gain.value = 0.35;
+    src.connect(f); f.connect(g); g.connect(c.destination); src.start();
+  }
+  function sound(kind) {
+    if (!soundOn) return;
+    switch (kind) {
+      case "tap": clickNoise(); tone(1400, 0.035, "triangle", 0.05); break;
+      case "buzz": tone(160, 0.22, "sine", 0.22, 0, 70); break;
+      case "double": clickNoise(); tone(1500, 0.03, "triangle", 0.05); setTimeout(function () { if (soundOn) { clickNoise(); tone(1700, 0.03, "triangle", 0.05); } }, 70); break;
+      case "correct": tone(880, 0.12, "sine", 0.12); tone(1318.5, 0.22, "sine", 0.11, 0.08); break;
+      case "wrong": tone(160, 0.22, "sine", 0.22, 0, 70); break;
+      case "win": [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone(f, 0.28, "sine", 0.11, i * 0.09); }); break;
+    }
+  }
+  function feedback(kind) { haptic(kind); sound(kind); }
+
+  /* ---------------- Press physics ---------------- */
+  document.addEventListener("pointerdown", function (e) {
+    var b = e.target.closest("button");
+    if (b && !b.disabled) b.classList.add("press");
+  }, { passive: true });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var b = e.target.closest && e.target.closest("button");
+      if (b) b.classList.remove("press");
+      document.querySelectorAll(".press").forEach(function (x) { if (x !== b) x.classList.remove("press"); });
+    }, { passive: true });
+  });
+
+  /* ---------------- Toggles ---------------- */
+  var tH = document.getElementById("tHaptics"), tS = document.getElementById("tSound");
+  function syncToggles() {
+    tH.setAttribute("aria-pressed", String(hapticsOn));
+    tS.setAttribute("aria-pressed", String(soundOn));
+  }
+  tH.addEventListener("click", function () {
+    hapticsOn = !hapticsOn; store.set("hq_haptics", hapticsOn); syncToggles();
+    if (hapticsOn) haptic("tap");
+    sound("tap");
+  });
+  tS.addEventListener("click", function () {
+    soundOn = !soundOn; store.set("hq_sound", soundOn); syncToggles();
+    haptic("tap");
+    if (soundOn) sound("tap");
+  });
+  syncToggles();
+
+  document.querySelectorAll("[data-test]").forEach(function (b) {
+    b.addEventListener("click", function () { feedback(b.getAttribute("data-test")); });
+  });
+
+  /* ---------------- Questions ---------------- */
+  var CATS = {
+    mix: { name: "Quick Mix", desc: "General knowledge and pop trivia", qs: [
+      ["Which planet is known as the Red Planet?", ["Venus", "Mars", "Jupiter", "Mercury"], 1],
+      ["How many reindeer pull Santa's sleigh in the original poem, not counting Rudolph?", ["Six", "Seven", "Eight", "Nine"], 2],
+      ["What is the capital of Australia?", ["Sydney", "Melbourne", "Canberra", "Perth"], 2],
+      ["Which film features the line \"I'll be back\"?", ["RoboCop", "The Terminator", "Predator", "Total Recall"], 1],
+      ["How many sides does a hexagon have?", ["Five", "Six", "Seven", "Eight"], 1],
+      ["In what year did the Titanic sink?", ["1905", "1912", "1918", "1923"], 1],
+      ["Which country gifted the Statue of Liberty to the United States?", ["Spain", "Italy", "France", "United Kingdom"], 2],
+      ["What is the largest ocean on Earth?", ["Atlantic", "Indian", "Arctic", "Pacific"], 3]
+    ]},
+    tech: { name: "Tech & Science", desc: "Gadgets, code and how things work", qs: [
+      ["What does CPU stand for?", ["Central Process Unit", "Central Processing Unit", "Computer Personal Unit", "Core Processing Utility"], 1],
+      ["Which gas do plants absorb from the air for photosynthesis?", ["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"], 2],
+      ["Who developed the theory of general relativity?", ["Isaac Newton", "Albert Einstein", "Niels Bohr", "Galileo Galilei"], 1],
+      ["What is the chemical symbol for gold?", ["Ag", "Gd", "Go", "Au"], 3],
+      ["How many bits are in a byte?", ["4", "8", "16", "32"], 1],
+      ["Which company makes the iPhone?", ["Samsung", "Google", "Apple", "Sony"], 2],
+      ["What does HTTP stand for?", ["HyperText Transfer Protocol", "High Transfer Text Program", "Hyperlink Text Transmission Path", "Home Tool Transfer Protocol"], 0],
+      ["What is the hardest natural substance on Earth?", ["Steel", "Diamond", "Quartz", "Titanium"], 1]
+    ]},
+    flags: { name: "Flags & World", desc: "Guess the country from its flag", qs: [
+      ["Which country does this flag belong to?", ["Italy", "Ireland", "Mexico", "Hungary"], 0, "it"],
+      ["Which country does this flag belong to?", ["Netherlands", "Russia", "France", "Luxembourg"], 2, "fr"],
+      ["Which country does this flag belong to?", ["Sweden", "Norway", "Denmark", "Finland"], 2, "dk"],
+      ["Which country does this flag belong to?", ["Austria", "Japan", "Bangladesh", "Poland"], 1, "jp"],
+      ["Which country does this flag belong to?", ["Ireland", "India", "Ivory Coast", "Niger"], 1, "in"],
+      ["Which country does this flag belong to?", ["Canada", "Peru", "Switzerland", "Denmark"], 0, "ca"],
+      ["Which country does this flag belong to?", ["Germany", "Belgium", "Spain", "Colombia"], 1, "be"],
+      ["Which country does this flag belong to?", ["Argentina", "Greece", "Uruguay", "Finland"], 1, "gr"]
+    ]}
+  };
+
+  function star(cx, cy, r, fill) {
+    var p = [];
+    for (var i = 0; i < 10; i++) {
+      var rr = i % 2 ? r * 0.382 : r, a = -Math.PI / 2 + i * Math.PI / 5;
+      p.push((cx + rr * Math.cos(a)).toFixed(2) + "," + (cy + rr * Math.sin(a)).toFixed(2));
+    }
+    return '<polygon points="' + p.join(" ") + '" fill="' + fill + '"/>';
+  }
+  function maple() {
+    return '<path fill="#d52b1e" d="M30 6l-1.6 4.2c-.2.6-.9.7-1.4.3l-2.3-1.3 1 5.2c.1.6-.4 1-1 .8l-3.2-1.2.8 2.6c.2.6-.1 1-.7 1.1l-3.1.6 5.6 5.6c.4.4.5 1 .1 1.4l-.9 1.2 6.6-1.1c.5-.1.9.3.9.8l-.4 5.3 1.5-.2c.4 0 .7.3.7.7v3h1.2v-3c0-.4.3-.7.7-.7l1.5.2-.4-5.3c0-.5.4-.9.9-.8l6.6 1.1-.9-1.2c-.4-.4-.3-1 .1-1.4l5.6-5.6-3.1-.6c-.6-.1-.9-.5-.7-1.1l.8-2.6-3.2 1.2c-.6.2-1.1-.2-1-.8l1-5.2-2.3 1.3c-.5.4-1.2.3-1.4-.3z"/>';
+  }
+  var FLAGS = {
+    it: '<rect width="20" height="40" fill="#009246"/><rect x="20" width="20" height="40" fill="#fff"/><rect x="40" width="20" height="40" fill="#ce2b37"/>',
+    fr: '<rect width="20" height="40" fill="#0055a4"/><rect x="20" width="20" height="40" fill="#fff"/><rect x="40" width="20" height="40" fill="#ef4135"/>',
+    dk: '<rect width="60" height="40" fill="#c8102e"/><rect x="17" width="6" height="40" fill="#fff"/><rect y="17" width="60" height="6" fill="#fff"/>',
+    jp: '<rect width="60" height="40" fill="#fff"/><circle cx="30" cy="20" r="12" fill="#bc002d"/>',
+    "in": '<rect width="60" height="13.34" fill="#ff9933"/><rect y="13.33" width="60" height="13.34" fill="#fff"/><rect y="26.66" width="60" height="13.34" fill="#138808"/><circle cx="30" cy="20" r="5" fill="none" stroke="#000080" stroke-width="1.2"/><circle cx="30" cy="20" r="1.2" fill="#000080"/>',
+    ca: '<rect width="60" height="40" fill="#fff"/><rect width="15" height="40" fill="#d52b1e"/><rect x="45" width="15" height="40" fill="#d52b1e"/>' + maple(),
+    be: '<rect width="20" height="40" fill="#000"/><rect x="20" width="20" height="40" fill="#fdda24"/><rect x="40" width="20" height="40" fill="#ef3340"/>',
+    gr: (function () {
+      var s = '<rect width="60" height="40" fill="#fff"/>';
+      [0, 2, 4, 6, 8].forEach(function (i) { s += '<rect y="' + (i * 40 / 9).toFixed(2) + '" width="60" height="' + (40 / 9).toFixed(2) + '" fill="#0d5eaf"/>'; });
+      s += '<rect width="22.2" height="22.2" fill="#0d5eaf"/><rect x="8.9" width="4.4" height="22.2" fill="#fff"/><rect y="8.9" width="22.2" height="4.4" fill="#fff"/>';
+      return s;
+    })()
+  };
+  function flagSVG(code) {
+    return '<svg class="flag" viewBox="0 0 60 40" role="img" aria-label="Flag to identify">' + FLAGS[code] + '</svg>';
+  }
+
+  /* ---------------- Game ---------------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var screens = { start: $("sStart"), quiz: $("sQuiz"), result: $("sResult") };
+  function show(name) {
+    Object.keys(screens).forEach(function (k) {
+      screens[k].classList.remove("active");
+      if (k === name) { void screens[k].offsetWidth; screens[k].classList.add("active"); }
+    });
+    window.scrollTo(0, 0);
+  }
+
+  var catsEl = $("cats");
+  var chev = '<span class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>';
+  Object.keys(CATS).forEach(function (key) {
+    var c = CATS[key];
+    var b = document.createElement("button");
+    b.className = "cat";
+    b.innerHTML = '<span><span class="name"></span><span class="desc"></span></span>' + chev;
+    b.querySelector(".name").textContent = c.name;
+    b.querySelector(".desc").textContent = c.desc + ", 8 questions";
+    b.addEventListener("click", function () { feedback("tap"); startGame(key); });
+    catsEl.appendChild(b);
+  });
+
+  var game = null;
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function startGame(key) {
+    var c = CATS[key];
+    game = { key: key, cat: c, order: shuffle(c.qs.map(function (_, i) { return i; })), i: 0, score: 0, streak: 0, best: 0, answered: false };
+    $("catname").textContent = c.name;
+    show("quiz");
+    renderQ();
+  }
+  function renderQ() {
+    var q = game.cat.qs[game.order[game.i]];
+    game.answered = false;
+    $("count").textContent = (game.i + 1) + " / 8";
+    $("bar").style.width = (game.i / 8 * 100) + "%";
+    $("qtext").textContent = q[0];
+    $("flagWrap").innerHTML = q[3] ? flagSVG(q[3]) : "";
+    updateStreak();
+    var box = $("answers");
+    box.innerHTML = "";
+    var idx = shuffle([0, 1, 2, 3]);
+    idx.forEach(function (ai) {
+      var b = document.createElement("button");
+      b.className = "ans";
+      b.dataset.i = ai;
+      var s = document.createElement("span"); s.textContent = q[1][ai];
+      var m = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      m.setAttribute("class", "mark"); m.setAttribute("viewBox", "0 0 24 24");
+      m.innerHTML = ai === q[2]
+        ? '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#34c98a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+        : '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="#ef5d67" stroke-width="2.6" stroke-linecap="round"/>';
+      b.appendChild(s); b.appendChild(m);
+      b.addEventListener("click", function () { answer(b, ai, q); });
+      box.appendChild(b);
+    });
+    $("next").classList.remove("show");
+    $("next").textContent = game.i === 7 ? "See results" : "Next";
+    var card = $("qcard"); card.style.animation = "none"; void card.offsetWidth; card.style.animation = "";
+  }
+  function updateStreak() {
+    var s = $("streak");
+    s.textContent = "Streak " + game.streak;
+    s.classList.toggle("hot", game.streak >= 3);
+  }
+  function answer(btn, ai, q) {
+    if (game.answered) return;
+    game.answered = true;
+    var right = ai === q[2];
+    var all = $("answers").querySelectorAll(".ans");
+    all.forEach(function (b) {
+      var bi = Number(b.dataset.i);
+      if (bi === q[2]) b.classList.add("correct");
+      else if (b === btn) b.classList.add("wrong");
+      else b.classList.add("dim");
+    });
+    if (right) {
+      game.score++; game.streak++; game.best = Math.max(game.best, game.streak);
+      feedback("correct");
+      var s = $("streak"); s.classList.add("pop"); setTimeout(function () { s.classList.remove("pop"); }, 200);
+    } else {
+      game.streak = 0;
+      feedback("wrong");
+      var card = screens.quiz; card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+    }
+    updateStreak();
+    $("bar").style.width = ((game.i + 1) / 8 * 100) + "%";
+    $("next").classList.add("show");
+  }
+  $("next").addEventListener("click", function () {
+    if (!game || !game.answered) return;
+    haptic("tap"); sound("tap");
+    game.i++;
+    if (game.i >= 8) finish(); else renderQ();
+  });
+  $("quit").addEventListener("click", function () { haptic("tap"); show("start"); });
+
+  function finish() {
+    var sc = game.score;
+    $("score").textContent = sc;
+    $("bestStreak").textContent = game.best;
+    $("resCat").textContent = game.cat.name;
+    $("resCat").style.fontSize = "18px";
+    $("verdict").textContent = sc === 8 ? "Perfect score" : sc >= 6 ? "Sharp work" : sc >= 4 ? "Not bad at all" : "Give it another go";
+    show("result");
+    if (sc >= 6) { feedback("win"); confetti(); } else { feedback("double"); }
+  }
+  $("replay").addEventListener("click", function () { feedback("tap"); startGame(game.key); });
+  $("home").addEventListener("click", function () { feedback("tap"); show("start"); });
+  $("share").addEventListener("click", function () {
+    feedback("tap");
+    var text = "I scored " + game.score + " / 8 on Haptic Quiz (" + game.cat.name + "). Beat me: " + location.href.split("#")[0];
+    if (navigator.share) {
+      navigator.share({ title: "Haptic Quiz", text: text }).catch(function () {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {
+        var b = $("share"); b.textContent = "Copied"; setTimeout(function () { b.textContent = "Share score"; }, 1500);
+      }).catch(function () {});
+    }
+  });
+
+  /* ---------------- Confetti ---------------- */
+  var cv = $("confetti"), cx2 = cv.getContext("2d"), parts = [], raf = 0;
+  function sizeCanvas() {
+    var d = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = innerWidth * d; cv.height = innerHeight * d; cx2.setTransform(d, 0, 0, d, 0, 0);
+  }
+  addEventListener("resize", sizeCanvas); sizeCanvas();
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var colors = ["#f2f3f5", "#34c98a", "#f2b84b", "#8b919c", "#ef5d67"];
+    parts = [];
+    for (var i = 0; i < 110; i++) {
+      parts.push({
+        x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.32,
+        vx: (Math.random() - 0.5) * 11, vy: -Math.random() * 12 - 4,
+        w: 5 + Math.random() * 5, h: 3 + Math.random() * 4,
+        r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3,
+        c: colors[i % colors.length], life: 1
+      });
+    }
+    if (!raf) raf = requestAnimationFrame(step);
+  }
+  function step() {
+    cx2.clearRect(0, 0, innerWidth, innerHeight);
+    var alive = 0;
+    parts.forEach(function (p) {
+      p.vy += 0.32; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      if (p.y > innerHeight * 0.7) p.life -= 0.025;
+      if (p.life <= 0 || p.y > innerHeight + 20) return;
+      alive++;
+      cx2.save(); cx2.globalAlpha = Math.max(0, p.life); cx2.translate(p.x, p.y); cx2.rotate(p.r);
+      cx2.fillStyle = p.c; cx2.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cx2.restore();
+    });
+    if (alive) raf = requestAnimationFrame(step); else { raf = 0; cx2.clearRect(0, 0, innerWidth, innerHeight); }
+  }
+})();
+</script>
+</body>
+</html>
